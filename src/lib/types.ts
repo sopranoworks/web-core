@@ -33,7 +33,7 @@ export interface FileNode {
 }
 
 // The READ_FILE response payload. `etag` is the sha256 of the content
-// (added by the ws-ui-versioning precursor); the editor uses it as the
+// it was read with; the editor uses it as the
 // optimistic-concurrency `if_match` on the next SAVE_FILE.
 export interface FileContent {
   path: string

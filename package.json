@@ -10,6 +10,7 @@
   },
   "exports": {
     ".": "./src/index.ts",
+    "./repo-screens": "./src/repo-screens.ts",
     "./tokens.css": "./src/styles/tokens.css",
     "./pages/SettingsPage": "./src/pages/SettingsPage.tsx"
   },
