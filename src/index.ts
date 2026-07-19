@@ -1,9 +1,20 @@
-// @shoka/web-core — the reusable core surface: screens, shell, and providers.
+// @shoka/web-core — the reusable, route-model-agnostic core surface: shell layout,
+// providers, auth, the WebSocket client + ops, generic content components
+// (Markdown/CodeView/DiffView), the generic Timeline/tile pane, the settings
+// framework data, and shared hooks. A consumer imports these and extends them via
+// ShellProvider + CoreScreensProvider — without modifying this package. Design
+// tokens: `@shoka/web-core/tokens.css`.
 //
-// A second product (e.g. GitYard) imports the shell layout, the content screens,
-// the settings framework, the WebSocket client + ops, and the shared hooks/providers
-// from here, and extends them via ShellProvider + CoreScreensProvider — without
-// modifying this package. Design tokens: `@shoka/web-core/tokens.css`.
+// Barrel split (see repo-screens.ts): the repository-browser screens and their
+// route-coupled components/libs (RepoListPage/ProjectPage/BlobPage/HistoryPage/
+// SearchPage, Sidebar, FileTree, SettingsItemList, the settings/admin routed
+// screens, the content config + file-tree/search/convert libs, and the file-op
+// dialogs) live behind `@shoka/web-core/repo-screens`, NOT here. They call TanStack
+// `<Link to="/p/…">` against a repo-browser route registry, so importing them forces
+// that route model onto the consumer's type program. Keeping this barrel free of
+// them lets a consumer with a different route model (e.g. Rohrpost = Orders) import
+// the generic surface without a route-registry type conflict. Repo-browser consumers
+// (Shoka, GitCote) import those screens from `@shoka/web-core/repo-screens`.
 
 // --- shell layout ----------------------------------------------------------
 export { Shell } from './components/Shell'
@@ -31,75 +42,31 @@ export { EditSignalProvider, useEditSignal, type EditSignal } from './lib/editSi
 export { useMediaQuery } from './lib/useMediaQuery'
 export { useConnectionStatus } from './lib/useConnectionStatus'
 
-// --- content screens -------------------------------------------------------
-export { RepoListPage } from './pages/RepoListPage'
-export { ProjectPage } from './pages/ProjectPage'
-export { BlobPage } from './pages/BlobPage'
-export { HistoryPage } from './pages/HistoryPage'
-export { SearchPage } from './pages/SearchPage'
-
-// --- admin/settings screens ------------------------------------------------
-export { MyAccountPage } from './pages/MyAccountPage'
-export { UserManagementPage } from './pages/UserManagementPage'
-export { ConnectionsPage } from './pages/ConnectionsPage'
-export { NamespaceManagementPage } from './pages/NamespaceManagementPage'
-export { ServerInfoPage } from './pages/ServerInfoPage'
-export { SettingsPage } from './pages/SettingsPage'
-
-// --- content components ----------------------------------------------------
-export { Sidebar, sidebarStyles } from './components/Sidebar'
-export { FileTree, fileTreeStyles, fileOpenRoute, type TreeOpenMode } from './components/FileTree'
+// --- generic content components (route-model-agnostic, presentational) ------
 export { Markdown } from './components/Markdown'
 export { CodeView } from './components/CodeView'
 export { DiffView, type DiffViewProps } from './components/DiffView'
 export { RecoverButton } from './components/RecoverButton'
 
-// --- content config (injection seam) ---------------------------------------
+// --- generic timeline / tile pane ------------------------------------------
+// A backend-agnostic, props-driven pane rendering a sequence of accumulated
+// history entries (pkg/agent/history.Entry-shaped: kind/actor/at/body/choices/
+// selected/note/class) as tiles, with per-choice action dispatch. Rohrpost's Order
+// timeline is its first consumer; any tile-timeline need (e.g. a PR confirm-stage
+// history view) can reuse it.
 export {
-  ContentProvider,
-  useContentConfig,
-  type ContentConfig,
-} from './lib/contentConfig'
+  Timeline,
+  timelineStyles,
+  type TimelineEntry,
+  type TimelineChoice,
+  type TimelineProps,
+} from './components/Timeline'
 
-// --- content supporting libs -----------------------------------------------
-export {
-  toTreeNodes,
-  filterTree,
-  sortTree,
-  flattenFilePaths,
-  ancestorDirs,
-  namespacesOf,
-  dirOf,
-  type SortMode,
-} from './lib/tree'
-export { classifyFile, isHighlightableCode, type FileKind } from './lib/fileKind'
-export {
-  needsConversion,
-  convertedName,
-  validateUtf8,
-  csvToMarkdownTable,
-  prepareConversions,
-  convertCandidate,
-  type ConversionCandidate,
-  type ConvertibleExt,
-} from './lib/fileConvert'
-export { searchFiles, useSearchQuery } from './lib/search'
-export { fuzzyScore, fuzzyFilter, type FuzzyResult } from './lib/fuzzy'
-export { deriveViewContext } from './lib/viewContext'
-export { useDebouncedValue } from './lib/useDebouncedValue'
-export { lineDiff, type DiffRow, type DiffRowType } from './lib/lineDiff'
-export { languageForPath } from './lib/cmLanguages'
-
-// --- settings framework ----------------------------------------------------
-export { SettingsItemList } from './components/SettingsItemList'
-
-// --- reusable dialogs (used by the management screen; also consumed by the app) ---
-export { ConversionConfirmDialog } from './components/ConversionConfirmDialog'
-export { UploadDialog, validateDirPath, type UploadDialogProps } from './components/UploadDialog'
+// --- generic dialogs -------------------------------------------------------
 export { PromptDialog } from './components/PromptDialog'
-export { RenameDialog } from './components/RenameDialog'
-export { MoveProjectDialog } from './components/MoveProjectDialog'
 export { TypeToConfirmDialog } from './components/TypeToConfirmDialog'
+
+// --- settings framework (data) ---------------------------------------------
 export {
   SETTINGS_ITEMS,
   visibleSettingsItems,

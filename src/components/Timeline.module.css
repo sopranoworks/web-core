@@ -1,0 +1,94 @@
+/* Generic timeline/tile pane. Base presentation only; consumers add per-kind or
+ * per-class accents by targeting the stable `wc-tile--<kind>` / `wc-tile--class-*`
+ * hooks (and `data-kind` / `data-class`) the component also sets. */
+
+.timeline {
+  overflow: auto;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+}
+
+.empty {
+  color: var(--c-text-faint, #888);
+  padding: 14px 16px;
+  font-size: var(--fs-sm, 13px);
+}
+
+.tile {
+  border: 1px solid var(--c-border, #d0d0d0);
+  border-radius: var(--radius-md, 8px);
+  padding: 9px 12px;
+  background: var(--c-bg-elev, transparent);
+}
+
+.head {
+  font-size: var(--fs-xs, 11px);
+  color: var(--c-text-dim, #888);
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 4px;
+}
+
+.actor {
+  font-weight: 600;
+  color: inherit;
+  text-transform: capitalize;
+}
+
+.body {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.selection {
+  margin-top: 4px;
+  font-size: var(--fs-sm, 13px);
+  color: var(--c-text-dim, #666);
+}
+
+.note {
+  display: block;
+  width: 100%;
+  margin-top: 8px;
+  box-sizing: border-box;
+  font: inherit;
+  padding: 6px 8px;
+  border: 1px solid var(--c-border, #d0d0d0);
+  border-radius: var(--radius-sm, 6px);
+  background: var(--c-bg-inset, transparent);
+  color: inherit;
+  resize: vertical;
+  min-height: 2.4em;
+}
+
+.buttons {
+  margin-top: 8px;
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.btn {
+  padding: 4px 10px;
+  font-size: var(--fs-sm, 13px);
+  border: 1px solid var(--c-border-strong, var(--c-border, #c0c0c0));
+  border-radius: var(--radius-sm, 6px);
+  background: var(--c-accent, #2563eb);
+  color: var(--c-accent-text, #fff);
+  cursor: pointer;
+}
+
+.btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.btn.wc-tile-btn--plain {
+  background: var(--c-bg-elev-2, transparent);
+  color: var(--c-text, inherit);
+}
