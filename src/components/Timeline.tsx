@@ -1,5 +1,6 @@
-import { useState, type ReactNode } from 'react'
+import { type ReactNode } from 'react'
 import { Markdown } from './Markdown'
+import { useLocalDraft } from '../lib/useLocalDraft'
 import styles from './Timeline.module.css'
 
 export { styles as timelineStyles }
@@ -54,8 +55,29 @@ export interface TimelineProps {
   noteActions?: string[]
   noteAriaLabel?: string
   notePlaceholder?: string
+  // replyAction, when set, adds a dedicated "reply with this note" button beside
+  // the note field on tiles whose kind is in replyKinds — a send action distinct
+  // from clicking one of the offered choices (the design overview's response tile
+  // has a free-text answer sent via its own reply button, parallel to the quick
+  // choice buttons and not tied to any specific choice verb). Clicking it dispatches
+  // onAction(replyAction, {entry, choice:{label:replyLabel, action:replyAction},
+  // note}). The quick choice buttons keep their immediate, no-note dispatch.
+  replyAction?: string
+  replyLabel?: string
+  // replyKinds: entry kinds that get the note+reply affordance (default none). The
+  // design attaches the free-text answer to the response tile, so Rohrpost passes
+  // ['response'].
+  replyKinds?: string[]
+  // alwaysActionableKinds: kinds whose choices render live even when actionable is
+  // false. For Rohrpost's RE-Open button_tile at the end of a CLOSED (terminal,
+  // non-actionable) timeline — the design's button-tile must still be clickable.
+  alwaysActionableKinds?: string[]
+  // draftKeyPrefix, when set, persists each tile's unsent note to localStorage
+  // under `${draftKeyPrefix}:note:${seq}` so it survives a reload / navigation
+  // (the design's draft-save for the free-text answer). Omit for ephemeral notes.
+  draftKeyPrefix?: string
   // onAction dispatches a chosen action, with the entry, the chosen choice, and
-  // the note (only when the action is in noteActions).
+  // the note (only when the action is in noteActions, or for the dedicated reply).
   onAction?: (action: string, ctx: { entry: TimelineEntry; choice: TimelineChoice; note?: string }) => void
   // renderBody overrides body rendering (default: web-core Markdown).
   renderBody?: (body: string, entry: TimelineEntry) => ReactNode
@@ -69,6 +91,11 @@ export function Timeline({
   noteActions = [],
   noteAriaLabel = 'note',
   notePlaceholder = 'Add a note…',
+  replyAction,
+  replyLabel = 'Reply',
+  replyKinds = [],
+  alwaysActionableKinds = [],
+  draftKeyPrefix,
   onAction,
   renderBody,
 }: TimelineProps) {
@@ -86,6 +113,11 @@ export function Timeline({
           noteActions={noteActions}
           noteAriaLabel={noteAriaLabel}
           notePlaceholder={notePlaceholder}
+          replyAction={replyAction}
+          replyLabel={replyLabel}
+          replyKinds={replyKinds}
+          alwaysActionableKinds={alwaysActionableKinds}
+          draftKeyPrefix={draftKeyPrefix}
           onAction={onAction}
           renderBody={renderBody}
         />
@@ -101,6 +133,11 @@ function TileCard({
   noteActions,
   noteAriaLabel,
   notePlaceholder,
+  replyAction,
+  replyLabel,
+  replyKinds,
+  alwaysActionableKinds,
+  draftKeyPrefix,
   onAction,
   renderBody,
 }: {
@@ -110,13 +147,30 @@ function TileCard({
   noteActions: string[]
   noteAriaLabel: string
   notePlaceholder: string
+  replyAction?: string
+  replyLabel: string
+  replyKinds: string[]
+  alwaysActionableKinds: string[]
+  draftKeyPrefix?: string
   onAction?: TimelineProps['onAction']
   renderBody?: TimelineProps['renderBody']
 }) {
-  const [note, setNote] = useState('')
   const choices = entry.choices ?? []
-  const showChoices = actionable && choices.length > 0
-  const wantsNote = actionable && choices.some((c) => c.action != null && noteActions.includes(c.action))
+  // Choices render live when the pane is actionable OR this kind is force-actionable
+  // (the RE-Open button_tile on a terminal timeline).
+  const choicesLive = actionable || alwaysActionableKinds.includes(entry.kind)
+  const showChoices = choicesLive && choices.length > 0
+  // A dedicated reply is offered only on an actionable tile of a reply-kind that has
+  // choices (the design's response tile with a free-text answer alongside its buttons).
+  const canReply = replyAction != null && actionable && replyKinds.includes(entry.kind) && choices.length > 0
+  const hasNoteChoice = choices.some((c) => c.action != null && noteActions.includes(c.action))
+  const wantsNote = showChoices && (canReply || hasNoteChoice)
+
+  // The note persists as a draft (localStorage) when draftKeyPrefix is set, so an
+  // unsent note survives reload/navigation; otherwise it is plain in-memory state.
+  const [note, setNote, clearNote] = useLocalDraft(
+    draftKeyPrefix != null && wantsNote ? `${draftKeyPrefix}:note:${entry.seq}` : null,
+  )
 
   const kindClass = `wc-tile--${entry.kind}`
   const classHook = entry.class ? ` wc-tile--class-${entry.class}` : ''
@@ -158,22 +212,40 @@ function TileCard({
 
       {showChoices && (
         <div className={`${styles.buttons} wc-tile-buttons`}>
-          {choices.map((c, i) => (
+          {choices.map((c, i) => {
+            const attachesNote = c.action != null && noteActions.includes(c.action)
+            return (
+              <button
+                key={i}
+                className={`${styles.btn} wc-tile-btn${c.action ? '' : ' wc-tile-btn--plain'}`}
+                disabled={busy}
+                onClick={() => {
+                  onAction?.(c.action ?? '', { entry, choice: c, note: attachesNote ? note : undefined })
+                  if (attachesNote) clearNote()
+                }}
+              >
+                {c.label}
+              </button>
+            )
+          })}
+          {/* Dedicated reply: sends the free-text note as a reply, distinct from
+              the quick choice buttons above (which dispatch immediately, no note). */}
+          {canReply && (
             <button
-              key={i}
-              className={`${styles.btn} wc-tile-btn${c.action ? '' : ' wc-tile-btn--plain'}`}
-              disabled={busy}
-              onClick={() =>
-                onAction?.(c.action ?? '', {
+              className={`${styles.btn} wc-tile-btn wc-tile-btn--reply`}
+              disabled={busy || note.trim() === ''}
+              onClick={() => {
+                onAction?.(replyAction!, {
                   entry,
-                  choice: c,
-                  note: c.action != null && noteActions.includes(c.action) ? note : undefined,
+                  choice: { label: replyLabel, action: replyAction },
+                  note,
                 })
-              }
+                clearNote()
+              }}
             >
-              {c.label}
+              {replyLabel}
             </button>
-          ))}
+          )}
         </div>
       )}
     </div>

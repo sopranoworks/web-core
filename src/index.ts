@@ -41,6 +41,7 @@ export { BannerProvider, useBanner } from './lib/banner'
 export { EditSignalProvider, useEditSignal, type EditSignal } from './lib/editSignal'
 export { useMediaQuery } from './lib/useMediaQuery'
 export { useConnectionStatus } from './lib/useConnectionStatus'
+export { useLocalDraft } from './lib/useLocalDraft'
 
 // --- generic content components (route-model-agnostic, presentational) ------
 export { Markdown } from './components/Markdown'

@@ -95,4 +95,104 @@ describe('Timeline', () => {
     render(<Timeline entries={entries} actionable noteActions={['some_other_action']} />)
     expect(screen.queryByLabelText('note')).toBeNull()
   })
+
+  // --- dedicated reply button (design: response tile has a free-text reply) ------
+
+  it('a quick choice with an empty note still dispatches immediately with no note, even when a reply affordance is present', async () => {
+    const onAction = vi.fn()
+    render(
+      <Timeline
+        entries={entries}
+        actionable
+        replyAction="reply"
+        replyLabel="Reply"
+        replyKinds={['response']}
+        noteAriaLabel="reply note"
+        onAction={onAction}
+      />,
+    )
+    // Do NOT touch the note field; click a quick choice.
+    await userEvent.click(screen.getByRole('button', { name: 'CONFIRM' }))
+    const [action, ctx] = onAction.mock.calls[0]
+    expect(action).toBe('confirm_merge')
+    expect(ctx.note).toBeUndefined() // immediate quick-dispatch, no note (must not regress)
+  })
+
+  it('the dedicated reply button dispatches replyAction with the note, without clicking any choice', async () => {
+    const onAction = vi.fn()
+    render(
+      <Timeline
+        entries={entries}
+        actionable
+        replyAction="reply"
+        replyLabel="Reply"
+        replyKinds={['response']}
+        noteAriaLabel="reply note"
+        onAction={onAction}
+      />,
+    )
+    const reply = screen.getByRole('button', { name: 'Reply' })
+    expect(reply).toBeDisabled() // empty note → nothing to reply
+    await userEvent.type(screen.getByLabelText('reply note'), 'here is my free-text answer')
+    expect(reply).toBeEnabled()
+    await userEvent.click(reply)
+    expect(onAction).toHaveBeenCalledTimes(1)
+    const [action, ctx] = onAction.mock.calls[0]
+    expect(action).toBe('reply')
+    expect(ctx.choice.action).toBe('reply') // a synthetic reply choice, not a workflow verb
+    expect(ctx.note).toBe('here is my free-text answer')
+  })
+
+  it('persists an unsent note as a draft across remount when draftKeyPrefix is set', async () => {
+    localStorage.clear()
+    const props = {
+      entries,
+      actionable: true,
+      replyAction: 'reply',
+      replyKinds: ['response'],
+      noteAriaLabel: 'reply note',
+      draftKeyPrefix: 'order:ns/proj/ORD-1',
+    }
+    const { unmount } = render(<Timeline {...props} />)
+    await userEvent.type(screen.getByLabelText('reply note'), 'draft that must survive')
+    // localStorage now holds the draft keyed by prefix + tile seq.
+    expect(localStorage.getItem('wc-draft:order:ns/proj/ORD-1:note:2')).toBe('draft that must survive')
+    unmount() // simulate reload / navigation away
+    render(<Timeline {...props} />)
+    expect(screen.getByLabelText('reply note')).toHaveValue('draft that must survive')
+  })
+
+  it('clears the persisted draft after the reply is sent', async () => {
+    localStorage.clear()
+    const onAction = vi.fn()
+    render(
+      <Timeline
+        entries={entries}
+        actionable
+        replyAction="reply"
+        replyLabel="Reply"
+        replyKinds={['response']}
+        noteAriaLabel="reply note"
+        draftKeyPrefix="order:ns/proj/ORD-2"
+        onAction={onAction}
+      />,
+    )
+    await userEvent.type(screen.getByLabelText('reply note'), 'send then clear')
+    expect(localStorage.getItem('wc-draft:order:ns/proj/ORD-2:note:2')).toBe('send then clear')
+    await userEvent.click(screen.getByRole('button', { name: 'Reply' }))
+    expect(localStorage.getItem('wc-draft:order:ns/proj/ORD-2:note:2')).toBeNull()
+    expect(screen.getByLabelText('reply note')).toHaveValue('')
+  })
+
+  it('force-renders live choices for alwaysActionableKinds even when not actionable (RE-Open button_tile)', async () => {
+    const onAction = vi.fn()
+    const reopenEntry: TimelineEntry[] = [
+      { seq: 9, kind: 'button_tile', actor: 'rohrpost', body: 'Closed.', choices: [{ label: 'RE-Open', action: 'reopen' }] },
+    ]
+    render(
+      <Timeline entries={reopenEntry} actionable={false} alwaysActionableKinds={['button_tile']} onAction={onAction} />,
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'RE-Open' }))
+    expect(onAction).toHaveBeenCalledWith('reopen', expect.objectContaining({ entry: expect.objectContaining({ seq: 9 }) }))
+  })
 })
