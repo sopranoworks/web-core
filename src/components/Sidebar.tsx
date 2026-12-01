@@ -185,16 +185,20 @@ function SearchView({ projectRef }: { projectRef: { ns: string; proj: string } |
   const navigate = useNav()
   const [term, setTerm] = useState('')
   const debounced = useDebouncedValue(term, 250)
+  // The date range the server has always accepted (Go: internal/ui/manager.go,
+  // `SearchFilesPayload`) and the UI had no way to express until 2026-08-21.
+  const [from, setFrom] = useState('')
+  const [to, setTo] = useState('')
 
   const {
-    data: matches,
+    data: answer,
     isFetching,
     isError,
-  } = useSearchQuery(
-    projectRef?.ns ?? '',
-    projectRef?.proj ?? '',
-    debounced,
-  )
+  } = useSearchQuery(projectRef?.ns ?? '', projectRef?.proj ?? '', debounced, {
+    from,
+    to,
+  })
+  const matches = answer?.matches
 
   if (!projectRef) {
     return (
@@ -237,6 +241,39 @@ function SearchView({ projectRef }: { projectRef: { ns: string; proj: string } |
             </button>
           )}
         </div>
+        <div className={styles.searchDates}>
+          <span className={styles.searchDatesLabel}>Date range</span>
+          <input
+            className={styles.searchDate}
+            type="date"
+            value={from}
+            max={to || undefined}
+            onChange={(e) => setFrom(e.target.value)}
+            aria-label="From date"
+          />
+          <span className={styles.searchDatesSep}>→</span>
+          <input
+            className={styles.searchDate}
+            type="date"
+            value={to}
+            min={from || undefined}
+            onChange={(e) => setTo(e.target.value)}
+            aria-label="To date"
+          />
+          {(from || to) && (
+            <button
+              className={styles.searchDatesClear}
+              onClick={() => {
+                setFrom('')
+                setTo('')
+              }}
+              aria-label="Clear date range"
+              type="button"
+            >
+              ×
+            </button>
+          )}
+        </div>
       </div>
 
       <div className={styles.searchBody}>
@@ -258,10 +295,18 @@ function SearchView({ projectRef }: { projectRef: { ns: string; proj: string } |
           </div>
         ) : matches ? (
           <>
-            <div className={styles.searchCount}>
-              {matches.length} {matches.length === 1 ? 'result' : 'results'}
+            <div className={styles.searchCount} data-testid="sidebar-search-count">
+              {answer?.truncated
+                ? `showing ${matches.length} · more matched`
+                : `${matches.length} ${matches.length === 1 ? 'result' : 'results'}`}
               {isFetching && ' · updating…'}
             </div>
+            {answer?.truncated && (
+              <div className={styles.searchTruncated} data-testid="sidebar-search-truncated">
+                This search stopped at {matches.length} documents — there are more.
+                Add another word, or narrow the date range.
+              </div>
+            )}
             <ul className={styles.searchResultList} data-testid="sidebar-search-results">
               {matches.map((m) => (
                 <li key={m.path}>

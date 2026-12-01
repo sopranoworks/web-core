@@ -74,13 +74,31 @@ export interface DeleteAck {
   path: string
 }
 
-// One SEARCH_RESULT match (mirrors Go's storage.SearchMatch). The snippet is a
-// short context window around the match, not a line; the backend does not carry
-// a line number, so the result UI shows path + snippet and navigates to the
-// blob view (no scroll-to-line). Search is project-scoped.
+// One SEARCH_RESULT match.
+//
+// It mirrors the fields Go's search.Match carries ON THIS PATH, which is not all
+// seven of them: /ws/ui's SEARCH_FILES is a mode:"exact" search, and an exact
+// answer's rows carry `path`, `snippet` and `offset` and deliberately nothing else
+// (docs/contracts/mcp-v1.md#clause-search-exact-output — provenance and the two
+// scores are dropped at the boundary by internal/storage/discovery.go, `ExactRows`).
+// The remaining four — match, similarity, lexical, chunk_offset — exist only for a
+// hybrid answer, which this socket never asks for.
+//
+// It claimed to mirror storage.SearchMatch while carrying two of its fields, and
+// said outright that "the backend does not carry a line number" — which stopped
+// being true when `offset` was added on 2026-06-21. Both are corrected here
+// (2026-08-21): the mirror is stated for the fields this path actually has, and the
+// line number is one of them.
+//
+// The snippet is a short context window around the match, not a whole line, and is
+// omitted entirely for a filename-only match — the query's words are in the name and
+// not in the text, so there is no excerpt and no position. Search is project-scoped.
 export interface SearchMatch {
   path: string
   snippet?: string
+  // offset is the 0-based line the snippet starts at. ABSENT means either line 0 or
+  // a filename-only match, because the server omits it when it is 0.
+  offset?: number
 }
 
 // One live OAuth/MCP connection in the OAUTH_LIST response (mirrors Go's

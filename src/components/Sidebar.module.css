@@ -248,3 +248,63 @@
   background: var(--c-active, rgba(79, 124, 255, 0.18));
   color: var(--c-text, #fff);
 }
+
+/* --- Search: the date range, and the truncation notice --- */
+
+.searchDates {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-top: var(--sp-2);
+}
+/* Its own line. The sidebar is ~260px wide and a native date input needs most of
+   half of that to render dd/mm/yyyy without clipping; sharing the row with the
+   label left both fields showing a fragment of the date they held. */
+.searchDatesLabel {
+  flex: 0 0 100%;
+  color: var(--c-text-faint);
+  font-size: var(--fs-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+}
+.searchDate {
+  flex: 1;
+  min-width: 0;
+  background: var(--c-bg-inset);
+  border: 1px solid var(--c-border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--c-text);
+  font-size: var(--fs-xs);
+  padding: 3px 5px;
+}
+.searchDate:focus {
+  outline: none;
+  border-color: var(--c-accent);
+}
+.searchDatesSep {
+  color: var(--c-text-faint);
+  font-size: var(--fs-xs);
+}
+.searchDatesClear {
+  background: none;
+  border: none;
+  color: var(--c-text-faint);
+  font-size: 15px;
+  cursor: pointer;
+  padding: 0 2px;
+  line-height: 1;
+}
+.searchDatesClear:hover {
+  color: var(--c-text);
+}
+
+/* The answer stopped rather than ended. The count above already says "showing N ·
+   more matched"; this says what to do about it. */
+.searchTruncated {
+  padding: 0 var(--sp-3);
+  margin-bottom: var(--sp-2);
+  color: var(--c-text-faint);
+  font-size: var(--fs-xs);
+  line-height: 1.4;
+}

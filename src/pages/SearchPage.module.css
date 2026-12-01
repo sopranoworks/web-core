@@ -139,3 +139,34 @@
     padding: var(--sp-3);
   }
 }
+
+/* --- The date range, and the truncation notice (2026-08-21) --- */
+
+.dates {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.date {
+  background: var(--c-bg-inset);
+  border: 1px solid var(--c-border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--c-text);
+  font-size: var(--fs-xs);
+  padding: 4px 6px;
+}
+.date:focus {
+  outline: none;
+  border-color: var(--c-accent);
+}
+.datesSep {
+  color: var(--c-text-faint);
+  font-size: var(--fs-xs);
+}
+.truncated {
+  padding: 0 var(--sp-3);
+  margin-bottom: var(--sp-2);
+  color: var(--c-text-faint);
+  font-size: var(--fs-xs);
+  line-height: 1.4;
+}

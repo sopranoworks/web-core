@@ -54,11 +54,16 @@ export function SearchPage() {
     return () => document.removeEventListener('keydown', handler)
   }, [goBack])
 
-  const { data: matches, isFetching, isError } = useSearchQuery(
+  const [from, setFrom] = useState('')
+  const [to, setTo] = useState('')
+
+  const { data: answer, isFetching, isError } = useSearchQuery(
     namespace,
     project,
     q,
+    { from, to },
   )
+  const matches = answer?.matches
 
   const hasQuery = q.trim() !== ''
 
@@ -106,6 +111,27 @@ export function SearchPage() {
             aria-label="Search query"
           />
         </form>
+        <div className={styles.dates}>
+          <input
+            className={styles.date}
+            type="date"
+            value={from}
+            max={to || undefined}
+            onChange={(e) => setFrom(e.target.value)}
+            aria-label="From date"
+            title="Only documents on or after this day"
+          />
+          <span className={styles.datesSep}>→</span>
+          <input
+            className={styles.date}
+            type="date"
+            value={to}
+            min={from || undefined}
+            onChange={(e) => setTo(e.target.value)}
+            aria-label="To date"
+            title="Only documents on or before this day"
+          />
+        </div>
       </div>
 
       <div className={styles.body} data-scroll-restoration-id="search-body">
@@ -125,9 +151,17 @@ export function SearchPage() {
         ) : (
           <>
             <div className={styles.count}>
-              {matches.length} {matches.length === 1 ? 'result' : 'results'}
+              {answer?.truncated
+                ? `showing ${matches.length} · more matched`
+                : `${matches.length} ${matches.length === 1 ? 'result' : 'results'}`}
               {isFetching && <span className={styles.fetching}> · updating…</span>}
             </div>
+            {answer?.truncated && (
+              <div className={styles.truncated}>
+                This search stopped at {matches.length} documents — there are more.
+                Add another word, or narrow the date range.
+              </div>
+            )}
             <ul className={styles.results}>
               {matches.map((m) => (
                 <li key={m.path}>
