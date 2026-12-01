@@ -5,6 +5,33 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+### Fixed
+
+- **`searchFiles` no longer discards the answer's envelope.** It ended
+  `return res.matches ?? []`, so `truncated` — which the server has been sending
+  since 2026-08-19 — never reached any layer above the socket. The UI then reported
+  the number of rows it happened to receive as though it were the total: a search
+  over 201 matching documents was presented as **"200 results"**, a positive claim
+  that was false. `searchFiles` now returns a `SearchAnswer` (`{matches,
+  truncated}`), and both search UIs say *"showing N · more matched"* with a line
+  telling the reader the two moves that shrink an answer.
+- **`SearchMatch` is an honest mirror.** It claimed to mirror Go's
+  `storage.SearchMatch` while carrying two of its fields, and stated that "the
+  backend does not carry a line number" — untrue since `offset` was added on
+  2026-06-21. It now carries `offset` and says which of the Go type's fields this
+  path actually has, and why the rest are absent.
+
+### Added
+
+- **A date range in the search UI.** `internal/ui/manager.go`'s
+  `SearchFilesPayload` has always accepted `from`/`to` and the server has always
+  honoured them; nothing in the client could send them. `searchFiles` and
+  `useSearchQuery` take an optional `SearchRange`, the range is part of the query
+  key, and both the sidebar search and the full search page carry a pair of date
+  inputs.
+
 ## [1.0.0] - 2026-07-19
 
 Initial standalone release. `@shoka/web-core` — previously an in-repo
