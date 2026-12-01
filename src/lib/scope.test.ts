@@ -1,44 +1,40 @@
-import { describe, it, expect } from 'vitest'
-import { parseScope, serializeScope, describeScope } from './scope'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
 
-describe('scope', () => {
-  it('parses super-user from "" and "*"', () => {
-    for (const s of ['', '*']) {
-      expect(parseScope(s)).toEqual([{ target: '*', level: 'admin' }])
-    }
+const request = vi.fn()
+vi.mock('./wsClient', () => ({
+  wsClient: () => ({ request }),
+}))
+
+import { analyzeScope, completeScope, scopeFromGrants } from './scope'
+
+beforeEach(() => request.mockReset())
+
+// The page keeps no scope grammar: every question about a scope string is a message to the
+// server, and the page shows what comes back.
+describe('scope questions go to the server', () => {
+  it('analyzeScope sends SCOPE_ANALYZE with the text exactly as typed', async () => {
+    request.mockResolvedValue({ valid: true, levels: [] })
+    await analyzeScope('*:rw')
+    expect(request).toHaveBeenCalledWith('SCOPE_ANALYZE', { scope: '*:rw' })
   })
 
-  it('parses namespace and wildcard grants with levels', () => {
-    expect(parseScope('namespace:foo:r,namespace:bar:rw,*:r')).toEqual([
-      { target: 'foo', level: 'r' },
-      { target: 'bar', level: 'rw' },
-      { target: '*', level: 'r' },
-    ])
+  it('analyzeScope returns the server\'s refusal as the server wrote it', async () => {
+    request.mockResolvedValue({ valid: false, error: 'scope ":rw" is not valid', levels: [] })
+    const a = await analyzeScope(':rw')
+    expect(a.valid).toBe(false)
+    expect(a.error).toBe('scope ":rw" is not valid')
   })
 
-  it('maps a legacy level-less namespace grant to read-write', () => {
-    expect(parseScope('namespace:foo')).toEqual([{ target: 'foo', level: 'rw' }])
+  it('scopeFromGrants sends the edited grants and no text', async () => {
+    request.mockResolvedValue({ valid: true, canonical: 'namespace:docs:rw', levels: [] })
+    const grants = [{ target: 'docs', level: 'rw' }]
+    await scopeFromGrants(grants)
+    expect(request).toHaveBeenCalledWith('SCOPE_ANALYZE', { scope: '', grants })
   })
 
-  it('serializes grants back to the scope grammar', () => {
-    expect(serializeScope([{ target: 'foo', level: 'rw' }, { target: '*', level: 'admin' }])).toBe(
-      'namespace:foo:rw,*:admin',
-    )
-  })
-
-  it('serialize keeps the most-permissive on duplicate targets', () => {
-    expect(serializeScope([{ target: 'foo', level: 'r' }, { target: 'foo', level: 'admin' }])).toBe(
-      'namespace:foo:admin',
-    )
-  })
-
-  it('round-trips', () => {
-    const s = 'namespace:foo:rw,namespace:bar:r'
-    expect(serializeScope(parseScope(s))).toBe(s)
-  })
-
-  it('describes readably', () => {
-    expect(describeScope('*')).toMatch(/super-user/)
-    expect(describeScope('namespace:foo:rw,namespace:bar:r')).toBe('foo: read-write, bar: read-only')
+  it('completeScope sends SCOPE_COMPLETE with the text and the caret', async () => {
+    request.mockResolvedValue({ start: 0, end: 3, suggestions: [] })
+    await completeScope('doc', 3)
+    expect(request).toHaveBeenCalledWith('SCOPE_COMPLETE', { text: 'doc', cursor: 3 })
   })
 })

@@ -5,7 +5,6 @@ import {
   useConnectionsQuery,
   useDomainsQuery,
   useConfidentialClientsQuery,
-  useProjectsQuery,
   OAUTH_CONNECTIONS_KEY,
   OAUTH_DOMAINS_KEY,
   OAUTH_CLIENTS_KEY,
@@ -27,6 +26,7 @@ import {
   revokeConfidentialClient,
 } from '../lib/confidentialOps'
 import { useToast } from '../lib/toast'
+import type { ToastIntent } from '../lib/notifyRouter'
 import type {
   OAuthConnection,
   OAuthIssueSelfPayload,
@@ -34,7 +34,8 @@ import type {
   ConfidentialClientInfo,
   ConfidentialIssuePayload,
 } from '../lib/types'
-import { ScopeInput, validateScopeExistence, ScopeConfirmDialog, type ScopeIssue } from '../components/ScopeInput'
+import { ScopeInput, ScopeConfirmDialog } from '../components/ScopeInput'
+import { analyzeScope, type ScopeIssue } from '../lib/scope'
 import dialogStyles from '../components/ConfirmDialog.module.css'
 import styles from './ConnectionsPage.module.css'
 
@@ -222,7 +223,6 @@ function IssueClientForm({
 }) {
   const queryClient = useQueryClient()
   const { add: addToast } = useToast()
-  const { data: projects = [] } = useProjectsQuery()
   const [name, setName] = useState('')
   const [scope, setScope] = useState('')
   const [days, setDays] = useState('30')
@@ -259,9 +259,7 @@ function IssueClientForm({
         onSubmit={(e) => {
           e.preventDefault()
           if (!valid) return
-          const issues = validateScopeExistence(scope.trim(), projects)
-          if (issues.length > 0) { setScopeIssues(issues); return }
-          issue.mutate()
+          void checkScope(scope.trim(), addToast, setScopeIssues, () => issue.mutate())
         }}
       >
         <label className={styles.field}>
@@ -385,7 +383,10 @@ function ConfidentialClientRow({ client }: { client: ConfidentialClientInfo }) {
         <code className={styles.series}>{client.client_id}</code>
       </td>
       <td className={styles.time}>{client.name || '—'}</td>
-      <td className={styles.scopeCell}>{fmtScope(client.scope)}</td>
+      <td className={styles.scopeCell}>
+        {fmtScope(client.scope)}
+        {client.scope_error && <div className={styles.invalid} data-testid="scope-error">{client.scope_error}</div>}
+      </td>
       <td className={styles.time}>{fmtTime(client.expires_at)}</td>
       <td className={styles.time}>{fmtTime(client.created_at)}</td>
       <td className={styles.actions}>
@@ -575,7 +576,8 @@ function DomainCard({ domain, tokens }: { domain: DomainInfo; tokens: OAuthConne
         <span className={styles.domainTtl}>
           access {fmtTtl(domain.access_ttl_seconds)} · refresh{' '}
           {fmtTtl(domain.refresh_ttl_seconds)} · scope{' '}
-          <code data-testid={`domain-scope-${domain.domain}`}>{domain.scope || '*'}</code>
+          <code data-testid={`domain-scope-${domain.domain}`}>{domain.scope}</code>
+          {domain.scope_error && <span className={styles.invalid} data-testid="scope-error"> {domain.scope_error}</span>}
         </span>
         <span className={styles.domainActions}>
           <button
@@ -675,13 +677,13 @@ function EditDomainForm({ domain, onDone }: { domain: DomainInfo; onDone: () => 
   const { add: addToast } = useToast()
   const [accessTtl, setAccessTtl] = useState(String(domain.access_ttl_seconds || ''))
   const [refreshTtl, setRefreshTtl] = useState(String(domain.refresh_ttl_seconds || ''))
-  const [scope, setScope] = useState(domain.scope || '*')
+  const [scope, setScope] = useState(domain.scope)
   const [showScopeModal, setShowScopeModal] = useState(false)
 
   const access = parseTtl(accessTtl)
   const refresh = parseTtl(refreshTtl)
   const valid = access !== null && refresh !== null && scope.trim() !== ''
-  const scopeChanged = scope.trim() !== (domain.scope || '*')
+  const scopeChanged = scope.trim() !== (domain.scope)
 
   const save = useMutation({
     mutationFn: () =>
@@ -767,12 +769,12 @@ function EditDomainForm({ domain, onDone }: { domain: DomainInfo; onDone: () => 
       <ScopeChangeModal
         open={showScopeModal}
         domain={domain.domain}
-        oldScope={domain.scope || '*'}
+        oldScope={domain.scope}
         newScope={scope.trim()}
         pending={save.isPending}
         onCancel={() => {
           setShowScopeModal(false)
-          setScope(domain.scope || '*')
+          setScope(domain.scope)
         }}
         onConfirm={() => {
           setShowScopeModal(false)
@@ -909,10 +911,34 @@ export function fmtRelative(accessExpiry: string, now: number = Date.now()): str
   return diff < 0 ? `expired ${unit} ago` : `expires in ${unit}`
 }
 
-// fmtScope renders the token's authorization grant: "*" reads clearly as
-// "all access"; a scoped value (e.g. "namespace:foo") is shown verbatim.
+// fmtScope is the scope as it was entered: this page does not interpret it.
 export function fmtScope(scope: string): string {
-  return scope === '*' || scope === '' ? 'all access' : scope
+  return scope
+}
+
+// checkScope asks the server about the scope in the form before anything is issued: a scope that
+// is not in the grammar is refused with the server's own message and nothing is issued; one that
+// names things that do not exist is offered for confirmation; anything else is issued.
+async function checkScope(
+  scope: string,
+  toast: (t: ToastIntent) => void,
+  askAboutMissing: (issues: ScopeIssue[]) => void,
+  issue: () => void,
+): Promise<void> {
+  try {
+    const a = await analyzeScope(scope)
+    if (!a.valid) {
+      toast({ level: 'warn', text: a.error ?? 'That scope is not valid.' })
+      return
+    }
+    if (a.missing && a.missing.length > 0) {
+      askAboutMissing(a.missing)
+      return
+    }
+    issue()
+  } catch (e) {
+    toast({ level: 'warn', text: e instanceof Error ? e.message : 'Could not check the scope.' })
+  }
 }
 
 // IssueTokenButton mints a "token to self" for the CLI (B-46b §2.2). The minted token is the one
@@ -928,7 +954,6 @@ function IssueTokenButton({
   onIssued: (t: OAuthIssueSelfPayload) => void
 }) {
   const { add: addToast } = useToast()
-  const { data: projects = [] } = useProjectsQuery()
   const [name, setName] = useState('')
   const [scope, setScope] = useState('')
   const [days, setDays] = useState('30')
@@ -958,9 +983,7 @@ function IssueTokenButton({
         onSubmit={(e) => {
           e.preventDefault()
           if (validDays === null) return
-          const issues = validateScopeExistence(scope.trim(), projects)
-          if (issues.length > 0) { setScopeIssues(issues); return }
-          issue.mutate()
+          void checkScope(scope.trim(), addToast, setScopeIssues, () => issue.mutate())
         }}
       >
         <label className={styles.field}>
@@ -1151,6 +1174,7 @@ function ConnectionRow({ conn }: { conn: OAuthConnection }) {
       </td>
       <td className={styles.scopeCell} title={conn.scope}>
         {fmtScope(conn.scope)}
+        {conn.scope_error && <div className={styles.invalid} data-testid="scope-error">{conn.scope_error}</div>}
       </td>
       <td className={styles.time}>{fmtTime(conn.issued_at)}</td>
       <td className={styles.time} data-status={status}>

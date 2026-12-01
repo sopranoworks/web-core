@@ -32,6 +32,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   key, and both the sidebar search and the full search page carry a pair of date
   inputs.
 
+### Changed
+
+- **The UI keeps no scope grammar.** `lib/scope.ts` (`parseScope`, `serializeScope`,
+  `describeScope`), `validateScopeExistence`/`parseScopeTarget` in `ScopeInput.tsx`, the
+  suggestion builder, and the `|| '*'` defaults in the connections page are gone. What a page needs
+  to know about a scope string comes from the server (`SCOPE_ANALYZE`, `SCOPE_COMPLETE`): whether
+  it is valid and why not, its grants, which names it refers to that do not exist, what can follow
+  what is typed. `*:rw` was read by one of those copies as the namespace `*`, which does not
+  exist (directives/2026-12-01-shoka-cli-global-https.md). A scope the server refuses is shown
+  with the server's parse error and nothing is issued; a stored scope outside the grammar is
+  listed with the reason.
+- `src/lib/scope.ts` now exports the request functions and hooks for those two messages, and the
+  `Grant`/`ScopeAnalysis` types they return.
+
 ## [1.0.0] - 2026-07-19
 
 Initial standalone release. `@shoka/web-core` — previously an in-repo

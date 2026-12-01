@@ -15,12 +15,12 @@ import {
 import { useProjectsQuery } from '../lib/queries'
 import { useToast } from '../lib/toast'
 import {
-  parseScope,
-  serializeScope,
-  describeScope,
-  levelLabel,
+  scopeFromGrants,
+  useScopeAnalysis,
+  useScopeFromGrants,
+  useScopeLevels,
   type Grant,
-  type Level,
+  type LevelChoice,
 } from '../lib/scope'
 import styles from './UserManagementPage.module.css'
 
@@ -191,7 +191,9 @@ function UserRow({
       <tr>
         <td className={styles.mono}>{user.email}</td>
         <td>{user.display_name}</td>
-        <td>{describeScope(user.scope)}</td>
+        <td>
+          <ScopeText scope={user.scope} error={user.scope_error} />
+        </td>
         <td data-testid="user-state">
           {user.disabled ? <span className={styles.disabled}>Disabled</span> : 'Active'}
         </td>
@@ -311,42 +313,95 @@ function PasswordResetEditor({
   )
 }
 
-const LEVELS: Level[] = ['r', 'rw', 'admin']
+// ScopeText is a scope as a list shows it: the server's description of it, and the server's
+// parse error when what is stored is not in the grammar. The page reads none of it itself.
+function ScopeText({ scope, error }: { scope: string; error?: string }) {
+  const a = useScopeAnalysis(scope)
+  return (
+    <>
+      {a.data?.valid ? a.data.description : scope}
+      {(error || (a.data && !a.data.valid)) && (
+        <div className={styles.warn} data-testid="scope-error">
+          {error ?? a.data?.error}
+        </div>
+      )}
+    </>
+  )
+}
 
-// ScopeEditor edits a scope as one grant per target. A wildcard row (super-user when
-// admin) plus per-namespace rows. Saving serializes to the scope grammar; an empty
-// result is blocked (the server would read "" as super-user — a footgun).
-function ScopeEditor({
-  initial,
-  namespaces,
-  onCancel,
-  onSave,
-}: {
+// What a grant starts as, from the levels the server lists.
+function defaults(levels: LevelChoice[]) {
+  return {
+    level: levels.find((l) => l.default)?.value ?? levels[0]?.value ?? '',
+    strongest: levels.find((l) => l.strongest)?.value ?? levels[levels.length - 1]?.value ?? '',
+  }
+}
+
+// ScopeEditor edits a scope as one grant per target. The grants it starts from, the levels it
+// offers and the scope string its grants stand for are all the server's answers; the page keeps
+// no grammar. A wildcard row (super-user when admin) plus per-namespace rows. An empty result is
+// blocked (the server would read "" as super-user — a footgun).
+function ScopeEditor(props: {
   initial: string
   namespaces: string[]
   onCancel: () => void
   onSave: (scope: string) => void
 }) {
-  const [grants, setGrants] = useState<Grant[]>(() => parseScope(initial))
+  const a = useScopeAnalysis(props.initial)
+  if (!a.data) return <div className={styles.editor}>Loading…</div>
+  return (
+    <ScopeEditorBody
+      {...props}
+      levels={a.data.levels}
+      initialGrants={a.data.valid ? (a.data.grants ?? []) : []}
+      initialError={a.data.valid ? undefined : a.data.error}
+    />
+  )
+}
+
+function ScopeEditorBody({
+  initialGrants,
+  initialError,
+  levels,
+  namespaces,
+  onCancel,
+  onSave,
+}: {
+  initialGrants: Grant[]
+  initialError?: string
+  levels: LevelChoice[]
+  namespaces: string[]
+  onCancel: () => void
+  onSave: (scope: string) => void
+}) {
+  const [grants, setGrants] = useState<Grant[]>(initialGrants)
+  const { level: defLevel, strongest } = defaults(levels)
 
   function setGrant(idx: number, patch: Partial<Grant>) {
     setGrants((g) => g.map((x, i) => (i === idx ? { ...x, ...patch } : x)))
   }
   function addRow() {
-    setGrants((g) => [...g, { target: namespaces[0] ?? '', level: 'rw' }])
+    setGrants((g) => [...g, { target: namespaces[0] ?? '', level: defLevel }])
   }
   function removeRow(idx: number) {
     setGrants((g) => g.filter((_, i) => i !== idx))
   }
 
-  const serialized = serializeScope(grants.filter((g) => g.target.trim() !== ''))
-  const empty = serialized === ''
+  const filled = grants.filter((g) => g.target.trim() !== '')
+  const stands = useScopeFromGrants(filled)
+  const empty = filled.length === 0
+  const serialized = !empty && stands.data?.valid ? (stands.data.canonical ?? '') : ''
   // Duplicate non-wildcard targets (the UI should not produce them).
   const targets = grants.map((g) => g.target)
   const hasDup = targets.some((t, i) => t !== '' && targets.indexOf(t) !== i)
 
   return (
     <div className={styles.editor} aria-label="Scope editor">
+      {initialError && (
+        <p className={styles.warn} data-testid="scope-error">
+          {initialError}
+        </p>
+      )}
       {grants.map((g, i) => (
         <div key={i} className={styles.editorRow}>
           {g.target === '*' ? (
@@ -361,14 +416,10 @@ function ScopeEditor({
               aria-label="namespace"
             />
           )}
-          <select
-            value={g.level}
-            onChange={(e) => setGrant(i, { level: e.target.value as Level })}
-            aria-label="level"
-          >
-            {LEVELS.map((l) => (
-              <option key={l} value={l}>
-                {levelLabel(l)}
+          <select value={g.level} onChange={(e) => setGrant(i, { level: e.target.value })} aria-label="level">
+            {levels.map((l) => (
+              <option key={l.value} value={l.value}>
+                {l.label}
               </option>
             ))}
           </select>
@@ -391,7 +442,7 @@ function ScopeEditor({
           </button>
         )}
         {!grants.some((g) => g.target === '*') && (
-          <button className={styles.btn} onClick={() => setGrants([{ target: '*', level: 'admin' }])}>
+          <button className={styles.btn} onClick={() => setGrants([{ target: '*', level: strongest }])}>
             + Wildcard (all)
           </button>
         )}
@@ -401,7 +452,7 @@ function ScopeEditor({
         </button>
         <button
           className={`${styles.btn} ${styles.primary}`}
-          disabled={empty || hasDup}
+          disabled={empty || hasDup || serialized === ''}
           title={empty ? 'Select at least one grant' : hasDup ? 'Duplicate namespace' : ''}
           onClick={() => onSave(serialized)}
         >
@@ -410,6 +461,11 @@ function ScopeEditor({
       </div>
       {empty && <p className={styles.warn}>Select at least one grant (an empty scope means super-user).</p>}
       {hasDup && <p className={styles.warn}>Each namespace may appear only once.</p>}
+      {!empty && stands.data && !stands.data.valid && (
+        <p className={styles.warn} data-testid="scope-error">
+          {stands.data.error}
+        </p>
+      )}
     </div>
   )
 }
@@ -427,7 +483,9 @@ function InviteSection({
 }) {
   const { add: toast } = useToast()
   const [email, setEmail] = useState('')
-  const [grants, setGrants] = useState<Grant[]>([{ target: '', level: 'rw' }])
+  const levels = useScopeLevels()
+  const { level: defLevel, strongest } = defaults(levels)
+  const [grants, setGrants] = useState<Grant[]>([{ target: '', level: '' }])
   const [created, setCreated] = useState<InviteCreated | null>(null)
   const [copied, setCopied] = useState(false)
 
@@ -457,13 +515,20 @@ function InviteSection({
 
   async function onCreate(e: React.FormEvent) {
     e.preventDefault()
-    const scope = serializeScope(grants.filter((g) => g.target.trim() !== ''))
-    if (!email.trim() || !scope) {
+    const filled = grants
+      .filter((g) => g.target.trim() !== '')
+      .map((g) => ({ ...g, level: g.level || defLevel }))
+    if (!email.trim() || filled.length === 0) {
       toast({ level: 'warn', text: 'An email and at least one grant are required.' })
       return
     }
     try {
-      const inv = await createInvite(email.trim(), scope)
+      const a = await scopeFromGrants(filled)
+      if (!a.valid || !a.canonical) {
+        toast({ level: 'warn', text: a.error ?? 'Those grants are not a valid scope.' })
+        return
+      }
+      const inv = await createInvite(email.trim(), a.canonical)
       setCreated(inv)
       setCopied(false)
       setEmail('')
@@ -535,10 +600,10 @@ function InviteSection({
                   aria-invalid={g.target.trim() === '' || undefined}
                 />
               )}
-              <select value={g.level} onChange={(e) => setGrant(i, { level: e.target.value as Level })} aria-label="level">
-                {LEVELS.map((l) => (
-                  <option key={l} value={l}>
-                    {levelLabel(l)}
+              <select value={g.level || defLevel} onChange={(e) => setGrant(i, { level: e.target.value })} aria-label="level">
+                {levels.map((l) => (
+                  <option key={l.value} value={l.value}>
+                    {l.label}
                   </option>
                 ))}
               </select>
@@ -556,12 +621,12 @@ function InviteSection({
             {/* While a wildcard is present it subsumes every per-namespace grant, so neither
                 adding individual rows nor the wildcard button is offered (both hidden). */}
             {!grants.some((g) => g.target === '*') && (
-              <button type="button" className={styles.btn} onClick={() => setGrants((g) => [...g, { target: '', level: 'rw' }])}>
+              <button type="button" className={styles.btn} onClick={() => setGrants((g) => [...g, { target: '', level: defLevel }])}>
                 + Add namespace
               </button>
             )}
             {!grants.some((g) => g.target === '*') && (
-              <button type="button" className={styles.btn} onClick={() => setGrants([{ target: '*', level: 'admin' }])}>
+              <button type="button" className={styles.btn} onClick={() => setGrants([{ target: '*', level: strongest }])}>
                 + Wildcard (all)
               </button>
             )}
@@ -588,7 +653,7 @@ function InviteSection({
       {created && (
         <div className={styles.codeBox} role="status">
           <div>
-            Invite for <strong>{created.email}</strong> ({describeScope(created.scope)}):
+            Invite for <strong>{created.email}</strong> (<ScopeText scope={created.scope} />):
           </div>
           <div className={styles.codeRow}>
             <code className={styles.code}>{created.code}</code>
@@ -622,7 +687,9 @@ function InviteSection({
             {invites.map((inv) => (
               <tr key={inv.code_hash}>
                 <td className={styles.mono}>{inv.email}</td>
-                <td>{describeScope(inv.scope)}</td>
+                <td>
+                  <ScopeText scope={inv.scope} />
+                </td>
                 <td>{inv.used ? 'used' : 'pending'}</td>
                 <td className={styles.actions}>
                   <button className={`${styles.btn} ${styles.danger}`} onClick={() => onRevoke(inv.code_hash)}>

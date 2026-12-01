@@ -119,6 +119,8 @@ export interface OAuthConnection {
   // all-access (every DCR/self-issued token today), or a namespace grant for a
   // future pre-issued scoped token. Non-secret; shown in the connections table.
   scope: string
+  // Why the stored scope is not in the grammar (the server's parse error); absent when it is.
+  scope_error?: string
   // The trusted-"domain" entry this connection groups under (B-71 Stage 2d) — the
   // matched entry's identifier; "" for the operator self-issued / confidential /
   // untrusted-leftover section. Non-secret.
@@ -144,6 +146,7 @@ export interface DomainInfo {
   // consent is set, so the domain cannot authorize connections until the operator generates one.
   consent: string
   scope: string
+  scope_error?: string
   revoked_tokens?: number
 }
 
@@ -167,6 +170,7 @@ export interface ConfidentialClientInfo {
   client_id: string
   name?: string
   scope: string
+  scope_error?: string
   expires_at: string
   created_at: string
 }

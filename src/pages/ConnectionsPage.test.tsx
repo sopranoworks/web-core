@@ -37,6 +37,14 @@ vi.mock('../lib/confidentialOps', async (importOriginal) => {
   return { ...actual, listConfidentialClients }
 })
 
+// 1.3.0: the page keeps no scope grammar. Before it issues a token it asks the server
+// (SCOPE_ANALYZE) whether the scope is valid and which names it refers to do not exist.
+const { analyzeScope } = vi.hoisted(() => ({ analyzeScope: vi.fn() }))
+vi.mock('../lib/scope', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../lib/scope')>()
+  return { ...actual, analyzeScope }
+})
+
 import { ConnectionsPage } from './ConnectionsPage'
 import { OAuthDeniedError } from '../lib/oauthOps'
 
@@ -78,6 +86,8 @@ describe('ConnectionsPage', () => {
     listConnections.mockReset()
     revokeConnection.mockReset()
     issueSelfToken.mockReset()
+    analyzeScope.mockReset()
+    analyzeScope.mockResolvedValue({ valid: true, levels: [], missing: [] })
     listDomains.mockReset()
     listDomains.mockResolvedValue([]) // default: no trusted domains
     listConfidentialClients.mockReset()
@@ -176,6 +186,32 @@ describe('ConnectionsPage', () => {
     expect(screen.queryByRole('button', { name: 'Copy token' })).toBeNull()
   })
 
+  it("a scope the server refuses is not issued (the server's error is what is shown)", async () => {
+    const user = userEvent.setup()
+    listConnections.mockResolvedValue([])
+    analyzeScope.mockResolvedValue({ valid: false, error: 'scope ":rw" is not valid', levels: [] })
+    renderPage()
+    await screen.findByText('No self-issued tokens.')
+    await user.type(screen.getByTestId('self-issue-scope'), ':rw')
+    await user.click(screen.getByRole('button', { name: 'Generate a token for the CLI' }))
+    // The refusal is the server's text, shown as a toast (the provider here renders none).
+    await waitFor(() => expect(analyzeScope).toHaveBeenCalledWith(':rw'))
+    expect(issueSelfToken).not.toHaveBeenCalled()
+  })
+
+  it('"*:rw" is issued with no question about a namespace called "*"', async () => {
+    const user = userEvent.setup()
+    listConnections.mockResolvedValue([])
+    issueSelfToken.mockResolvedValue({ access_token: 'tok', access_expiry: '2026-06-06T13:00:00Z' })
+    renderPage()
+    await screen.findByText('No self-issued tokens.')
+    await user.type(screen.getByTestId('self-issue-scope'), '*:rw')
+    await user.click(screen.getByRole('button', { name: 'Generate a token for the CLI' }))
+    await waitFor(() => expect(issueSelfToken).toHaveBeenCalledTimes(1))
+    expect(issueSelfToken.mock.calls[0][2]).toBe('*:rw')
+    expect(screen.queryByText(/not found/)).toBeNull()
+  })
+
   it('marks expired connections red and near-expiry orange, leaving healthy quiet', async () => {
     listConnections.mockResolvedValue([
       { ...sampleConn, series_id: 's-exp', client_id: 'https://exp.example/c', access_expiry: isoFromNow(-60 * 60 * 1000) },
@@ -198,13 +234,13 @@ describe('ConnectionsPage', () => {
     expect(healthyCell?.querySelector('span:nth-child(2)')).toBeNull()
   })
 
-  it('shows the token Scope column ("*" as all access; a scoped value verbatim)', async () => {
+  it('shows the token Scope column as it was entered, interpreting nothing', async () => {
     listConnections.mockResolvedValue([
       { ...sampleConn, series_id: 's-star', client_id: 'https://star.example/c', scope: '*' },
       { ...sampleConn, series_id: 's-scoped', client_id: 'https://scoped.example/c', scope: 'namespace:foo' },
     ])
     renderPage()
-    expect(await screen.findByText('all access')).toBeInTheDocument()
+    expect(await screen.findByText('*')).toBeInTheDocument()
     expect(screen.getByText('namespace:foo')).toBeInTheDocument()
   })
 
