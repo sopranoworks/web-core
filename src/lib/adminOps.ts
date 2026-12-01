@@ -9,6 +9,7 @@ export interface UserInfo {
   email: string
   display_name: string
   scope: string
+  scope_error?: string
   disabled: boolean
 }
 
