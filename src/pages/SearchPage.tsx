@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useParams, useRouter, useSearch } from '@tanstack/react-router'
 import { useSearchQuery } from '../lib/search'
 import { useDebouncedValue } from '../lib/useDebouncedValue'
+import { useReseed } from '../lib/useReseed'
 import styles from './SearchPage.module.css'
 
 export function SearchPage() {
@@ -27,10 +28,9 @@ export function SearchPage() {
   const [term, setTerm] = useState(q)
   const debounced = useDebouncedValue(term, 250)
 
-  useEffect(() => {
-    setTerm(q)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [q])
+  // The field follows the URL's q when it CHANGES (back/forward), not for the q it was
+  // initialised with: that would replace what was typed before the effect ran.
+  useReseed(true, q, setTerm)
 
   useEffect(() => {
     if (debounced === q) return

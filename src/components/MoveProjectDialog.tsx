@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useReseed } from '../lib/useReseed'
 import styles from './ConfirmDialog.module.css'
 
 // MoveProjectDialog is the project-move flow (B-28), deliberately DISTINCT from delete: it
@@ -27,9 +28,7 @@ export function MoveProjectDialog({
 }: MoveProjectDialogProps) {
   const [target, setTarget] = useState('')
 
-  useEffect(() => {
-    if (open) setTarget('')
-  }, [open])
+  useReseed(open, null, () => setTarget(''))
 
   useEffect(() => {
     if (!open) return

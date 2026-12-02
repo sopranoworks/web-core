@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useReseed } from '../lib/useReseed'
 import styles from './ConfirmDialog.module.css'
 
 // RenameDialog is the ns/proj RENAME flow (B-28), deliberately DISTINCT from BOTH move and
@@ -22,10 +23,8 @@ export interface RenameDialogProps {
 export function RenameDialog({ open, kind, currentName, onConfirm, onCancel }: RenameDialogProps) {
   const [value, setValue] = useState(currentName)
 
-  // Seed the field with the current name each time the dialog opens.
-  useEffect(() => {
-    if (open) setValue(currentName)
-  }, [open, currentName])
+  // Seed the field with the current name each time the dialog is opened again or the name changes.
+  useReseed(open, currentName, setValue)
 
   useEffect(() => {
     if (!open) return
