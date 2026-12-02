@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useReseed } from '../lib/useReseed'
 import styles from './ConfirmDialog.module.css'
 
 // A single-line text-input modal (used for "Save as…" path entry). In-app, not
@@ -31,13 +32,11 @@ export function PromptDialog({
   const [value, setValue] = useState(defaultValue)
   const [error, setError] = useState<string | null>(null)
 
-  // Seed the field each time the dialog opens.
-  useEffect(() => {
-    if (open) {
-      setValue(defaultValue)
-      setError(null)
-    }
-  }, [open, defaultValue])
+  // Seeded again only when opened again or the default changes (see useReseed).
+  useReseed(open, defaultValue, (v) => {
+    setValue(v)
+    setError(null)
+  })
 
   useEffect(() => {
     if (!open) return

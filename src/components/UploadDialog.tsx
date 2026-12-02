@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { wsClient } from '../lib/wsClient'
 import { useToast } from '../lib/toast'
+import { useReseed } from '../lib/useReseed'
 import {
   needsConversion,
   convertedName,
@@ -106,17 +107,15 @@ export function UploadDialog({
 
   const canUpload = files.length > 0 && !pathError && !uploading
 
-  useEffect(() => {
-    if (open) {
-      setFiles([])
-      setTargetMode('existing')
-      setExistingDir('')
-      setNewPath('')
-      setFileErrors(new Map())
-      setUploading(false)
-      setDragOver(false)
-    }
-  }, [open])
+  useReseed(open, null, () => {
+    setFiles([])
+    setTargetMode('existing')
+    setExistingDir('')
+    setNewPath('')
+    setFileErrors(new Map())
+    setUploading(false)
+    setDragOver(false)
+  })
 
   useEffect(() => {
     if (!open) return

@@ -46,6 +46,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `src/lib/scope.ts` now exports the request functions and hooks for those two messages, and the
   `Grant`/`ScopeAnalysis` types they return.
 
+### Fixed
+
+- **`PromptDialog` no longer replaces what was typed with its default.** Its seeding effect ran on
+  mount as well as on open, though `useState(defaultValue)` had already seeded the field. The
+  effect runs after the commit, and when the dialog is opened from a timer or a promise (Shoka's
+  palette runs a command from `setTimeout(fn, 0)`) that is a later task, so a destination typed
+  in the gap was replaced by the source path and the move was refused as "That is the current
+  path." with nothing sent. The field is now seeded again only when the dialog is opened again or
+  its default changes. Found from a Playwright failure on GitHub
+  (move.spec.ts 'collision -> Overwrite': the warning never appeared).
+- **The same on-mount re-seed in five more places is gone.** `TypeToConfirmDialog`, `RenameDialog`,
+  `MoveProjectDialog`, `UploadDialog` (its whole form reset on mount, so a file dropped before the
+  effect was dropped from the list) and `SearchPage` (its field was set to the URL's `q` on mount)
+  now use one hook, `useReseed(open, seed, apply)`, which seeds only when the dialog is opened
+  again or the seed changes. `PromptDialog` uses it too.
+
 ## [1.0.0] - 2026-07-19
 
 Initial standalone release. `@shoka/web-core` — previously an in-repo

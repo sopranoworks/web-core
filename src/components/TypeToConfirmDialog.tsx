@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useReseed } from '../lib/useReseed'
 import styles from './ConfirmDialog.module.css'
 
 // A GitHub-repository-style "type the exact name to confirm" modal for irreversible ops
@@ -30,9 +31,7 @@ export function TypeToConfirmDialog({
 }: TypeToConfirmDialogProps) {
   const [value, setValue] = useState('')
 
-  useEffect(() => {
-    if (open) setValue('')
-  }, [open])
+  useReseed(open, null, () => setValue(''))
 
   useEffect(() => {
     if (!open) return
