@@ -40,9 +40,12 @@ vi.mock('../lib/confidentialOps', async (importOriginal) => {
 // 1.3.0: the page keeps no scope grammar. Before it issues a token it asks the server
 // (SCOPE_ANALYZE) whether the scope is valid and which names it refers to do not exist.
 const { analyzeScope } = vi.hoisted(() => ({ analyzeScope: vi.fn() }))
+// Typing into the scope field asks for completions; unanswered here, as nothing in these tests is
+// about them. The real function opens a WebSocket, whose reconnect timer outlived the test.
+const { completeScope } = vi.hoisted(() => ({ completeScope: vi.fn(() => new Promise<never>(() => {})) }))
 vi.mock('../lib/scope', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../lib/scope')>()
-  return { ...actual, analyzeScope }
+  return { ...actual, analyzeScope, completeScope }
 })
 
 import { ConnectionsPage } from './ConnectionsPage'

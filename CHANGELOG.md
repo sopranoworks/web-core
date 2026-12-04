@@ -62,6 +62,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   now use one hook, `useReseed(open, seed, apply)`, which seeds only when the dialog is opened
   again or the seed changes. `PromptDialog` uses it too.
 
+### Fixed
+
+- **A timer started from an event no longer outlives its component.** `ScopeInput`'s delayed close
+  on blur and `ToastProvider`'s auto-dismissal were never cancelled. In this package's own CI the
+  blur's timer fired after the test environment was gone (`ReferenceError: window is not defined`
+  at `ScopeInput.tsx`), a run that failed with every test passed. Both now use one hook,
+  `useTimeouts`, which cancels on unmount and starts nothing after it.
+- The test setup fails a test that leaves a timer from a source file pending once its trees are
+  unmounted, so this does not depend on how long the tests after it take.
+
 ## [1.0.0] - 2026-07-19
 
 Initial standalone release. `@shoka/web-core` — previously an in-repo
