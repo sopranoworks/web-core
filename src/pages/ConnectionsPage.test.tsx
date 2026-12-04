@@ -37,7 +37,7 @@ vi.mock('../lib/confidentialOps', async (importOriginal) => {
   return { ...actual, listConfidentialClients }
 })
 
-// 1.3.0: the page keeps no scope grammar. Before it issues a token it asks the server
+// The page keeps no scope grammar. Before it issues a token it asks the server
 // (SCOPE_ANALYZE) whether the scope is valid and which names it refers to do not exist.
 const { analyzeScope } = vi.hoisted(() => ({ analyzeScope: vi.fn() }))
 // Typing into the scope field asks for completions; unanswered here, as nothing in these tests is
