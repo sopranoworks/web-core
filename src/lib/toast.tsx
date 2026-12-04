@@ -7,6 +7,7 @@ import {
   type ReactNode,
 } from 'react'
 import type { ToastIntent } from './notifyRouter'
+import { useTimeouts } from './useTimeouts'
 
 export interface Toast extends ToastIntent {
   id: number
@@ -25,6 +26,7 @@ const AUTO_DISMISS_MS = 8000
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([])
   const idRef = useRef(0)
+  const later = useTimeouts()
 
   const dismiss = useCallback((id: number) => {
     setToasts((ts) => ts.filter((t) => t.id !== id))
@@ -34,9 +36,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     (t: ToastIntent) => {
       const id = ++idRef.current
       setToasts((ts) => [...ts, { ...t, id }])
-      setTimeout(() => dismiss(id), AUTO_DISMISS_MS)
+      later(() => dismiss(id), AUTO_DISMISS_MS)
     },
-    [dismiss],
+    [dismiss, later],
   )
 
   return (

@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { completeScope, type ScopeCompletion, type ScopeIssue } from '../lib/scope'
+import { useTimeouts } from '../lib/useTimeouts'
 import styles from './ScopeInput.module.css'
 import dialogStyles from './ConfirmDialog.module.css'
 
@@ -20,6 +21,7 @@ export function ScopeInput(props: ScopeInputProps) {
   const [cursor, setCursor] = useState(0)
   const inputRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLUListElement>(null)
+  const later = useTimeouts()
 
   // What can follow what is typed is the server's answer: the page does not know the grammar.
   const completions = useQuery({
@@ -71,7 +73,7 @@ export function ScopeInput(props: ScopeInputProps) {
           setActive(0)
         }}
         onFocus={() => { setCursor(inputRef.current?.selectionStart ?? 0); setOpen(true) }}
-        onBlur={() => setTimeout(() => setOpen(false), 150)}
+        onBlur={() => later(() => setOpen(false), 150)}
         onClick={() => { setCursor(inputRef.current?.selectionStart ?? 0); setOpen(true) }}
         onKeyDown={e => {
           if (!suggestions.length) return
