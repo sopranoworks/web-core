@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A copy that failed says it failed.** Where the clipboard was absent or refused
+  and the fallback copy answered false, the connections page said "Selected — press
+  Ctrl+C to copy" although the selection was already gone.
+- A copy answered after its button was gone no longer starts a timer (file and
+  server information pages).
+- `ScopeInput`: returning to the field calls off the close that leaving it had put
+  off, so the list of a refocused field stays.
 - **`searchFiles` no longer discards the answer's envelope.** It ended
   `return res.matches ?? []`, so `truncated` — which the server has been sending
   since 2026-08-19 — never reached any layer above the socket. The UI then reported
@@ -34,6 +41,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The package no longer ships its test files or `src/test`.
 - **The UI keeps no scope grammar.** `lib/scope.ts` (`parseScope`, `serializeScope`,
   `describeScope`), `validateScopeExistence`/`parseScopeTarget` in `ScopeInput.tsx`, the
   suggestion builder, and the `|| '*'` defaults in the connections page are gone. What a page needs

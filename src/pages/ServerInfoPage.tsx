@@ -1,29 +1,20 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { getServerNetworkInfo } from '../lib/serverInfoOps'
 import type { NetworkElement } from '../lib/types'
+import { copyBySelection } from '../lib/clipboard'
+import { useTimeouts } from '../lib/useTimeouts'
 import styles from './ServerInfoPage.module.css'
-
-function selectFallback(text: string): boolean {
-  const ta = document.createElement('textarea')
-  ta.value = text
-  ta.style.position = 'fixed'
-  ta.style.opacity = '0'
-  document.body.appendChild(ta)
-  ta.select()
-  const ok = document.execCommand('copy')
-  document.body.removeChild(ta)
-  return ok
-}
 
 function CopyButton({ text }: { text: string }) {
   const [copied, setCopied] = useState(false)
-  const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const later = useTimeouts()
+  const callOffReset = useRef<() => void>(() => {})
 
   const markCopied = () => {
     setCopied(true)
-    clearTimeout(timerRef.current)
-    timerRef.current = setTimeout(() => setCopied(false), 1500)
+    callOffReset.current()
+    callOffReset.current = later(() => setCopied(false), 1500)
   }
 
   const handleCopy = () => {
@@ -32,14 +23,12 @@ function CopyButton({ text }: { text: string }) {
         .writeText(text)
         .then(() => markCopied())
         .catch(() => {
-          if (selectFallback(text)) markCopied()
+          if (copyBySelection(text)) markCopied()
         })
     } else {
-      if (selectFallback(text)) markCopied()
+      if (copyBySelection(text)) markCopied()
     }
   }
-
-  useEffect(() => () => clearTimeout(timerRef.current), [])
 
   return (
     <button

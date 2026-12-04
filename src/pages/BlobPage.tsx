@@ -6,6 +6,8 @@ import { Markdown } from '../components/Markdown'
 import { FileSearchBar } from '../components/FileSearchBar'
 import { useContentConfig } from '../lib/contentConfig'
 import type { FileNode } from '../lib/types'
+import { copyBySelection } from '../lib/clipboard'
+import { useTimeouts } from '../lib/useTimeouts'
 import styles from './FilePage.module.css'
 
 const CodeView = lazy(() => import('../components/CodeView'))
@@ -27,26 +29,15 @@ function formatDate(iso: string): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
 
-function selectFallback(text: string): boolean {
-  const ta = document.createElement('textarea')
-  ta.value = text
-  ta.style.position = 'fixed'
-  ta.style.opacity = '0'
-  document.body.appendChild(ta)
-  ta.select()
-  const ok = document.execCommand('copy')
-  document.body.removeChild(ta)
-  return ok
-}
-
 function CopyPathButton({ path }: { path: string }) {
   const [copied, setCopied] = useState(false)
-  const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const later = useTimeouts()
+  const callOffReset = useRef<() => void>(() => {})
 
   const markCopied = () => {
     setCopied(true)
-    clearTimeout(timerRef.current)
-    timerRef.current = setTimeout(() => setCopied(false), 1500)
+    callOffReset.current()
+    callOffReset.current = later(() => setCopied(false), 1500)
   }
 
   const handleCopy = () => {
@@ -55,14 +46,12 @@ function CopyPathButton({ path }: { path: string }) {
         .writeText(path)
         .then(() => markCopied())
         .catch(() => {
-          if (selectFallback(path)) markCopied()
+          if (copyBySelection(path)) markCopied()
         })
     } else {
-      if (selectFallback(path)) markCopied()
+      if (copyBySelection(path)) markCopied()
     }
   }
-
-  useEffect(() => () => clearTimeout(timerRef.current), [])
 
   return (
     <button
