@@ -22,6 +22,8 @@ export function ScopeInput(props: ScopeInputProps) {
   const inputRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLUListElement>(null)
   const later = useTimeouts()
+  // The close that leaving the field puts off, until coming back calls it off.
+  const callOffClose = useRef<() => void>(() => {})
 
   // What can follow what is typed is the server's answer: the page does not know the grammar.
   const completions = useQuery({
@@ -72,8 +74,8 @@ export function ScopeInput(props: ScopeInputProps) {
           setOpen(true)
           setActive(0)
         }}
-        onFocus={() => { setCursor(inputRef.current?.selectionStart ?? 0); setOpen(true) }}
-        onBlur={() => later(() => setOpen(false), 150)}
+        onFocus={() => { callOffClose.current(); setCursor(inputRef.current?.selectionStart ?? 0); setOpen(true) }}
+        onBlur={() => { callOffClose.current(); callOffClose.current = later(() => setOpen(false), 150) }}
         onClick={() => { setCursor(inputRef.current?.selectionStart ?? 0); setOpen(true) }}
         onKeyDown={e => {
           if (!suggestions.length) return

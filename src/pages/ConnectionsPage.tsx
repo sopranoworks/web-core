@@ -37,6 +37,7 @@ import type {
 import { ScopeInput, ScopeConfirmDialog } from '../components/ScopeInput'
 import { analyzeScope, type ScopeIssue } from '../lib/scope'
 import dialogStyles from '../components/ConfirmDialog.module.css'
+import { copyBySelection, COPY_FAILED } from '../lib/clipboard'
 import styles from './ConnectionsPage.module.css'
 
 // The administrator-only OAuth management view. Per the B-71 binding principle the screen is
@@ -1082,25 +1083,13 @@ function copyToClipboard(value: string, toast: ToastFn, successLabel?: string) {
       .writeText(value)
       .then(() => toast({ level: 'warn', text: successLabel ? `${successLabel} copied.` : 'Copied.' }))
       .catch(() => {
-        const ok = selectFallback(value)
-        toast({ level: 'warn', text: ok ? 'Copied.' : 'Selected — press Ctrl+C to copy.' })
+        const ok = copyBySelection(value)
+        toast({ level: 'warn', text: ok ? 'Copied.' : COPY_FAILED })
       })
   } else {
-    const ok = selectFallback(value)
-    toast({ level: 'warn', text: ok ? 'Copied.' : 'Selected — press Ctrl+C to copy.' })
+    const ok = copyBySelection(value)
+    toast({ level: 'warn', text: ok ? 'Copied.' : COPY_FAILED })
   }
-}
-
-function selectFallback(text: string): boolean {
-  const ta = document.createElement('textarea')
-  ta.value = text
-  ta.style.position = 'fixed'
-  ta.style.opacity = '0'
-  document.body.appendChild(ta)
-  ta.select()
-  const ok = document.execCommand('copy')
-  document.body.removeChild(ta)
-  return ok
 }
 
 function CopyButton({ value, label, ariaLabel, toast }: { value: string; label: string; ariaLabel?: string; toast: ToastFn }) {
@@ -1114,14 +1103,14 @@ function CopyButton({ value, label, ariaLabel, toast }: { value: string; label: 
             .writeText(value)
             .then(() => setCopied(true))
             .catch(() => {
-              const ok = selectFallback(value)
+              const ok = copyBySelection(value)
               if (ok) setCopied(true)
-              else toast({ level: 'warn', text: 'Selected — press Ctrl+C to copy.' })
+              else toast({ level: 'warn', text: COPY_FAILED })
             })
         } else {
-          const ok = selectFallback(value)
+          const ok = copyBySelection(value)
           if (ok) setCopied(true)
-          else toast({ level: 'warn', text: 'Selected — press Ctrl+C to copy.' })
+          else toast({ level: 'warn', text: COPY_FAILED })
         }
       }}
       aria-label={ariaLabel ?? label}
